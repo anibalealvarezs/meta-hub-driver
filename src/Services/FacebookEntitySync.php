@@ -837,6 +837,7 @@
                                         }
                                     },
                                     pageId: $pageId,
+                                    includeAttachments: true,
                                     limit: $limit
                                 );
 

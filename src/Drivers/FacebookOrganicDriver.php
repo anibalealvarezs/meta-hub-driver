@@ -86,6 +86,27 @@
             ];
         }
 
+        public static function getEntityMetricDefinitions(): array
+        {
+            return [
+                'posts.records' => [
+                    'version' => 1,
+                    'producer' => 'catalog_entity@1',
+                    'entity_type' => 'posts',
+                    'measure' => 'post_count',
+                    'label' => 'Published posts',
+                    'unit' => 'posts',
+                    'reducer' => 'count_distinct',
+                    'query' => [
+                        'temporal_grains' => ['daily', 'monthly', 'lifetime'],
+                        'breakdowns' => ['page', 'media_type'],
+                        'dimensions' => ['page', 'media_type'],
+                        'filters' => [],
+                    ],
+                ],
+            ];
+        }
+
         public static function getAggregationProfiles(): array
         {
             return [
@@ -108,6 +129,7 @@
                         'reducer_strategies' => [
                             '*' => 'sum',
                         ],
+                        'metric_definitions' => self::getEntityMetricDefinitions(),
                     ]
                 ),
                 AggregationProfileTemplates::organicPostMixedProfile(
