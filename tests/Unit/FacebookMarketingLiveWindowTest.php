@@ -12,6 +12,28 @@ use PHPUnit\Framework\TestCase;
 
 class FacebookMarketingLiveWindowTest extends TestCase
 {
+    public function testHierarchyRequestsStableIdsAtAdLevel(): void
+    {
+        $api = new class extends FacebookGraphApi {
+            public array $params = [];
+            public function __construct() {}
+            public function getAdAccountInsights(string $adAccountId, int $limit = 100, MetricBreakdown|array|string|null $metricBreakdown = null, MetricSet $metricSet = MetricSet::BASIC, array $additionalParams = [], array $customMetrics = []): array
+            {
+                $this->params = $additionalParams;
+                return ['data' => [['date_start' => '2026-11-13', 'campaign_name' => 'C', 'campaign_id' => '10', 'adset_name' => 'G', 'adset_id' => '20', 'ad_name' => 'A', 'ad_id' => '30', 'reach' => '24']]];
+            }
+        };
+        $driver = new class($api) extends FacebookMarketingDriver {
+            public function __construct(private FacebookGraphApi $api) {}
+            protected function initializeApi(array $config): FacebookGraphApi { return $this->api; }
+        };
+        $rows = $driver->fetchLiveWindow([], '123', ['reach'], '2026-11-13', '2026-11-13', ['daily', 'channeledcampaign', 'adgroup', 'ad']);
+        self::assertSame('ad', $api->params['level']);
+        self::assertSame(['campaign_id' => '10', 'adset_id' => '20', 'ad_id' => '30'], $rows[0]['_live_identity']);
+        self::assertSame('G', $rows[0]['adgroup']);
+        foreach (['campaign_id', 'adset_id', 'ad_id'] as $field) self::assertContains($field, explode(',', $api->params['fields']));
+    }
+
     public function testFetchLiveWindowAppliesMonthlyGroupingAndNestedChanneledCampaignFilter(): void
     {
         $fakeApi = new class extends FacebookGraphApi {

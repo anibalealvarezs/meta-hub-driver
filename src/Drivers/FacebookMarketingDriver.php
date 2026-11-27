@@ -1975,6 +1975,23 @@
             return in_array(strtolower($metric), $supported, true);
         }
 
+        /** Identity fields used to reconcile live rows with stored entities. */
+        public function getLiveWindowIdentityDimensions(): array
+        {
+            return [
+                'channeledcampaign' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
+                'campaign_name' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
+                'campaign' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
+                'adgroup' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
+                'adset_name' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
+                'ad_group_name' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
+                'ad_group' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
+                'adset' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
+                'ad_name' => ['type' => 'ad', 'stored_id' => 'ad_id', 'provider_id' => 'ad_id'],
+                'ad' => ['type' => 'ad', 'stored_id' => 'ad_id', 'provider_id' => 'ad_id'],
+            ];
+        }
+
         public function fetchLiveWindow(
             array $config,
             string $platformId,
@@ -2034,16 +2051,16 @@
                     $timeIncrement = 1;
                     $timeDimKey = (string)$dim;
                     $timeGranularity = 'day';
-                } elseif (in_array($normDim, ['campaign', 'campaign_name'], true)) {
-                    $level = 'campaign';
+                } elseif (in_array($normDim, ['campaign', 'campaign_name', 'channeledcampaign'], true)) {
+                    if ($level === 'account') $level = 'campaign';
                     $extraFields[] = 'campaign_name';
                     $entityDimMap[(string)$dim] = 'campaign_name';
                 } elseif (in_array($normDim, ['campaign_id', 'campaign_platform_id'], true)) {
-                    $level = 'campaign';
+                    if ($level === 'account') $level = 'campaign';
                     $extraFields[] = 'campaign_id';
                     $entityDimMap[(string)$dim] = 'campaign_id';
-                } elseif (in_array($normDim, ['adset', 'ad_group', 'adset_name', 'ad_group_name'], true)) {
-                    if ($level === 'account') {
+                } elseif (in_array($normDim, ['adset', 'ad_group', 'adgroup', 'adset_name', 'ad_group_name'], true)) {
+                    if ($level !== 'ad') {
                         $level = 'adset';
                     }
                     $extraFields[] = 'adset_name';
@@ -2055,6 +2072,11 @@
                 }
             }
 
+            $identityDimensions = $this->getLiveWindowIdentityDimensions();
+            foreach ($dimensions as $dimension) {
+                $descriptor = $identityDimensions[strtolower((string) $dimension)] ?? null;
+                if ($descriptor !== null) $extraFields[] = $descriptor['provider_id'];
+            }
             $fields = array_values(array_unique(array_merge(array_keys($metaFields), $extraFields)));
 
             $metaFiltering = $this->buildLiveWindowFiltering($filters);
@@ -2112,6 +2134,9 @@
                     if (isset($row[$metaField])) {
                         $outputRow[$dimKey] = $row[$metaField];
                     }
+                }
+                foreach (['campaign_id', 'adset_id', 'ad_id'] as $identityField) {
+                    if (isset($row[$identityField])) $outputRow['_live_identity'][$identityField] = (string) $row[$identityField];
                 }
                 foreach ($metaFields as $metaKey => $requestedKey) {
                     if (isset($row[$metaKey])) {
@@ -2207,6 +2232,9 @@
                         if (isset($row[$metaField])) {
                             $outputRow[$dimKey] = $row[$metaField];
                         }
+                    }
+                    foreach (['campaign_id', 'adset_id', 'ad_id'] as $identityField) {
+                        if (isset($row[$identityField])) $outputRow['_live_identity'][$identityField] = (string) $row[$identityField];
                     }
                     foreach ($metaFields as $metaKey => $requestedKey) {
                         if (isset($row[$metaKey])) {
