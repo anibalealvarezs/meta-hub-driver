@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e7bf7fbc8fc5771db7bd059743dcb4e2",
+    "content-hash": "e86884bbfe387da79eadbf8b3365040e",
     "packages": [
         {
             "name": "anibalealvarezs/api-client-skeleton",
@@ -124,17 +124,17 @@
         },
         {
             "name": "anibalealvarezs/facebook-graph-api",
-            "version": "v1.2.1",
+            "version": "v1.2.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/anibalealvarezs/facebook-graph-api.git",
-                "reference": "57d0bd35241e4c445f6a579654d42c73ecf6f9a5"
+                "reference": "a45a6bdf3c56618eeb117270e27f02cf2a04dc09"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://satis.anibalalvarez.com/dist/anibalealvarezs/facebook-graph-api/anibalealvarezs-facebook-graph-api-57d0bd35241e4c445f6a579654d42c73ecf6f9a5-zip-da4b6a.zip",
-                "reference": "57d0bd35241e4c445f6a579654d42c73ecf6f9a5",
-                "shasum": "70c55af039ce742dea4efc6336dca2f0795459d0"
+                "url": "https://satis.anibalalvarez.com/dist/anibalealvarezs/facebook-graph-api/anibalealvarezs-facebook-graph-api-a45a6bdf3c56618eeb117270e27f02cf2a04dc09-zip-65a053.zip",
+                "reference": "a45a6bdf3c56618eeb117270e27f02cf2a04dc09",
+                "shasum": "0e965439e2d5786ec978332f33621698c094ce67"
             },
             "require": {
                 "anibalealvarezs/api-client-skeleton": "^1.0.0",
@@ -184,9 +184,9 @@
             ],
             "support": {
                 "issues": "https://github.com/anibalealvarezs/facebook-graph-api/issues",
-                "source": "https://github.com/anibalealvarezs/facebook-graph-api/tree/v1.2.1"
+                "source": "https://github.com/anibalealvarezs/facebook-graph-api/tree/v1.2.2"
             },
-            "time": "2026-11-11T13:59:31+00:00"
+            "time": "2026-11-27T02:40:28+00:00"
         },
         {
             "name": "anibalealvarezs/oauth-v1",
