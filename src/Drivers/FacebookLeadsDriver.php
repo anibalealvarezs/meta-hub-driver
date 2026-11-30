@@ -5,6 +5,7 @@ namespace Anibalealvarezs\MetaHubDriver\Drivers;
 use Anibalealvarezs\ApiDriverCore\Enums\AssetCategory;
 use Anibalealvarezs\ApiDriverCore\Enums\InstanceTier;
 use Anibalealvarezs\ApiDriverCore\Interfaces\AuthProviderInterface;
+use Anibalealvarezs\ApiDriverCore\Interfaces\CanonicalMetricDictionaryProviderInterface;
 use Anibalealvarezs\ApiDriverCore\Interfaces\ChanneledAccountableInterface;
 use Anibalealvarezs\ApiDriverCore\Interfaces\SyncDriverInterface;
 use Anibalealvarezs\ApiDriverCore\Traits\SyncDriverTrait;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use DateTime;
 use Exception;
 
-class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableInterface
+class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableInterface, CanonicalMetricDictionaryProviderInterface
 {
     use SyncDriverTrait, MetaSyncDriverTrait {
         MetaSyncDriverTrait::storeCredentials insteadof SyncDriverTrait;
@@ -42,6 +43,16 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
     {
         $this->authProvider = $authProvider;
         $this->logger = $logger;
+    }
+
+    public static function getCanonicalMetricDictionary(): array
+    {
+        return [
+            'leads_submitted'  => 'leads_submitted',
+            'leads_paid'       => 'leads_paid',
+            'leads_organic'    => 'leads_organic',
+            'leads_with_email' => 'leads_with_email',
+        ];
     }
 
     public static function getPlatformEntityIdField(): string
@@ -195,6 +206,11 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
         }
 
         $totalLeadsProcessed = 0;
+        $leadFields = 'id,created_time,ad_id,adset_id,campaign_id,form_id,platform,field_data';
+        $filtering = [
+            ['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $startDate->getTimestamp() - 1],
+            ['field' => 'time_created', 'operator' => 'LESS_THAN', 'value' => $endDate->getTimestamp() + 86400],
+        ];
 
         foreach ($pagesToProcess as $page) {
             if ($shouldContinue && !$shouldContinue()) {
@@ -202,97 +218,216 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
             }
 
             $pageId = (string)$page['id'];
-            
+
             // Resolve page identity/channel_account via identityMapper
             $resolvedChannelAccount = null;
             if ($identityMapper) {
                 $resolvedChannelAccount = $identityMapper($pageId, 'facebook_page');
             }
 
+            $dailyMetrics = [];
+
             try {
-                // 1. Fetch leadgen forms for page
-                $formsResponse = $api->getPageLeadgenForms($pageId);
-                $forms = $formsResponse['data'] ?? [];
+                // 1. Fetch leadgen forms for page (with cursor loop guard)
+                $formsAfter = null;
+                do {
+                    $formsResponse = $api->getPageLeadgenForms($pageId, 100, $formsAfter, 'id,name,status,created_time');
+                    $forms = $formsResponse['data'] ?? [];
 
-                foreach ($forms as $form) {
-                    if ($shouldContinue && !$shouldContinue()) {
-                        break;
-                    }
-
-                    $formId = (string)$form['id'];
-
-                    // 2. Fetch leads for each form
-                    $after = null;
-                    do {
-                        $leadsResponse = $api->getFormLeads($formId, 100, $after);
-                        $leads = $leadsResponse['data'] ?? [];
-
-                        if (empty($leads)) {
-                            break;
+                    foreach ($forms as $form) {
+                        if ($shouldContinue && !$shouldContinue()) {
+                            break 2;
                         }
 
-                        $processedLeads = [];
-                        foreach ($leads as $lead) {
-                            $leadId = (string)$lead['id'];
-                            
-                            // Find email in field_data
-                            $email = null;
-                            $fieldData = $lead['field_data'] ?? [];
-                            foreach ($fieldData as $field) {
-                                if (($field['name'] ?? '') === 'email') {
-                                    $email = !empty($field['values']) ? reset($field['values']) : null;
-                                    break;
+                        $formId = (string)$form['id'];
+
+                        // 2. Fetch leads for each form
+                        $after = null;
+                        do {
+                            $leadsResponse = $api->getFormLeads($formId, 100, $after, $leadFields, $filtering);
+                            $leads = $leadsResponse['data'] ?? [];
+
+                            if (empty($leads)) {
+                                break;
+                            }
+
+                            $processedLeads = [];
+                            foreach ($leads as $lead) {
+                                $leadId = (string)$lead['id'];
+                                $createdTime = $lead['created_time'] ?? null;
+
+                                // Find email in field_data
+                                $email = null;
+                                $fieldData = $lead['field_data'] ?? [];
+                                foreach ($fieldData as $field) {
+                                    if (($field['name'] ?? '') === 'email') {
+                                        $email = !empty($field['values']) ? reset($field['values']) : null;
+                                        break;
+                                    }
+                                }
+
+                                $hasRealEmail = !empty($email);
+                                if (!$hasRealEmail) {
+                                    $email = $leadId . '@leads.facebook.com';
+                                }
+
+                                $adId = isset($lead['ad_id']) ? (string)$lead['ad_id'] : null;
+                                $adsetId = isset($lead['adset_id']) ? (string)$lead['adset_id'] : null;
+                                $campaignId = isset($lead['campaign_id']) ? (string)$lead['campaign_id'] : null;
+                                $platform = isset($lead['platform']) ? (string)$lead['platform'] : null;
+
+                                // Immutable 90-day PII expiration anchored to created_time
+                                $piiExpiresAt = null;
+                                $dateKey = date('Y-m-d');
+                                if (!empty($createdTime)) {
+                                    try {
+                                        $dt = new DateTime($createdTime);
+                                        $dateKey = $dt->format('Y-m-d');
+                                        $piiExpiresAt = (clone $dt)->modify('+90 days')->format('Y-m-d H:i:s');
+                                    } catch (Exception) {
+                                        $piiExpiresAt = (new DateTime())->modify('+90 days')->format('Y-m-d H:i:s');
+                                    }
+                                }
+
+                                // Build enriched lead_data interaction history
+                                $leadData = [
+                                    [
+                                        'origin'      => 'leadgen_form',
+                                        'platform_id' => $formId,
+                                        'form_id'     => $formId,
+                                        'campaign_id' => $campaignId,
+                                        'adset_id'    => $adsetId,
+                                        'ad_id'       => $adId,
+                                        'platform'    => $platform,
+                                        'timestamp'   => $createdTime,
+                                    ]
+                                ];
+
+                                $processedLeads[] = [
+                                    'id'             => $leadId,
+                                    'created_time'   => $createdTime,
+                                    'email'          => $email,
+                                    'lead_data'      => $leadData,
+                                    'pii_expires_at' => $piiExpiresAt,
+                                    'data'           => $lead,
+                                ];
+
+                                // Accumulate zero-PII daily metrics
+                                $dimKey = implode('|', [
+                                    $dateKey,
+                                    $formId,
+                                    $campaignId ?? '',
+                                    $adsetId ?? '',
+                                    $adId ?? '',
+                                    $platform ?? '',
+                                ]);
+                                if (!isset($dailyMetrics[$dimKey])) {
+                                    $dailyMetrics[$dimKey] = [
+                                        'date'             => $dateKey,
+                                        'page_id'          => $pageId,
+                                        'form_id'          => $formId,
+                                        'campaign_id'      => $campaignId,
+                                        'adset_id'         => $adsetId,
+                                        'ad_id'            => $adId,
+                                        'platform'         => $platform,
+                                        'leads_submitted'  => 0,
+                                        'leads_paid'       => 0,
+                                        'leads_organic'    => 0,
+                                        'leads_with_email' => 0,
+                                    ];
+                                }
+                                $dailyMetrics[$dimKey]['leads_submitted']++;
+                                if (!empty($adId)) {
+                                    $dailyMetrics[$dimKey]['leads_paid']++;
+                                } else {
+                                    $dailyMetrics[$dimKey]['leads_organic']++;
+                                }
+                                if ($hasRealEmail) {
+                                    $dailyMetrics[$dimKey]['leads_with_email']++;
                                 }
                             }
 
-                            if (empty($email)) {
-                                $email = $leadId . '@leads.facebook.com';
+                            // Convert to UniversalEntity collection
+                            $converted = UniversalEntityConverter::convert($processedLeads, [
+                                'channel' => 'facebook_leads',
+                                'platform_id_field' => 'id',
+                                'date_field' => 'created_time',
+                                'mapping' => [
+                                    'email' => 'email',
+                                    'lead_data' => 'lead_data',
+                                    'pii_expires_at' => 'pii_expires_at',
+                                ]
+                            ]);
+
+                            // Inject channeledAccount context
+                            if ($resolvedChannelAccount) {
+                                foreach ($converted as $item) {
+                                    $item->setContext(array_merge($item->getContext(), [
+                                        'channeledAccount' => $resolvedChannelAccount
+                                    ]));
+                                }
                             }
 
-                            // Build lead_data interaction history
-                            $leadData = [
-                                [
-                                    'origin'      => 'leadgen_form',
-                                    'platform_id' => $formId,
-                                    'timestamp'   => $lead['created_time'] ?? null,
-                                ]
-                            ];
+                            // Pass to dataProcessor
+                            ($this->dataProcessor)($converted, 'channeled_customer');
+                            $totalLeadsProcessed += count($processedLeads);
 
-                            $processedLeads[] = [
-                                'id'                 => $leadId,
-                                'created_time'       => $lead['created_time'] ?? null,
-                                'email'              => $email,
-                                'lead_data'          => $leadData,
-                                'data'               => $lead,
-                            ];
+                            $nextAfter = $leadsResponse['paging']['cursors']['after'] ?? null;
+                            if ($nextAfter === null || $nextAfter === $after) {
+                                break;
+                            }
+                            $after = $nextAfter;
+                        } while (!$shouldContinue || $shouldContinue());
+                    }
+
+                    $nextFormsAfter = $formsResponse['paging']['cursors']['after'] ?? null;
+                    if ($nextFormsAfter === null || $nextFormsAfter === $formsAfter) {
+                        break;
+                    }
+                    $formsAfter = $nextFormsAfter;
+                } while (!$shouldContinue || $shouldContinue());
+
+                // Emit permanent zero-PII daily metrics
+                if (!empty($dailyMetrics)) {
+                    $metricRows = [];
+                    foreach ($dailyMetrics as $row) {
+                        foreach (['leads_submitted', 'leads_paid', 'leads_organic', 'leads_with_email'] as $metricName) {
+                            if ($row[$metricName] > 0) {
+                                $metricRows[] = [
+                                    'name'        => $metricName,
+                                    'value'       => $row[$metricName],
+                                    'date'        => $row['date'],
+                                    'page_id'     => $row['page_id'],
+                                    'form_id'     => $row['form_id'],
+                                    'campaign_id' => $row['campaign_id'],
+                                    'adset_id'    => $row['adset_id'],
+                                    'ad_id'       => $row['ad_id'],
+                                    'platform'    => $row['platform'],
+                                ];
+                            }
                         }
+                    }
 
-                        // Convert to UniversalEntity collection
-                        $converted = UniversalEntityConverter::convert($processedLeads, [
-                            'channel' => 'facebook_leads',
-                            'platform_id_field' => 'id',
-                            'date_field' => 'created_time',
-                            'mapping' => [
-                                'email' => 'email',
-                                'lead_data' => 'lead_data',
-                            ]
+                    if (!empty($metricRows)) {
+                        $convertedMetrics = UniversalEntityConverter::convert($metricRows, [
+                            'channel'    => 'facebook_leads',
+                            'date_field' => 'date',
+                            'mapping'    => [
+                                'name'  => 'name',
+                                'value' => 'value',
+                            ],
                         ]);
 
-                        // Inject channeledAccount context
                         if ($resolvedChannelAccount) {
-                            foreach ($converted as $item) {
-                                $item->setContext(array_merge($item->getContext(), [
-                                    'channeledAccount' => $resolvedChannelAccount
+                            foreach ($convertedMetrics as $metricItem) {
+                                $metricItem->setContext(array_merge($metricItem->getContext(), [
+                                    'channeledAccount' => $resolvedChannelAccount,
                                 ]));
                             }
                         }
 
-                        // Pass to dataProcessor
-                        ($this->dataProcessor)($converted, 'channeled_customer');
-                        $totalLeadsProcessed += count($processedLeads);
-
-                        $after = $leadsResponse['paging']['cursors']['after'] ?? null;
-                    } while ($after !== null);
+                        ($this->dataProcessor)($convertedMetrics, 'metric');
+                    }
                 }
             } catch (Exception $e) {
                 if ($e instanceof PermanentAuthenticationException) {
@@ -355,8 +490,9 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
     public static function getInstanceRules(): array
     {
         return [
-            'history_months'     => 1,
+            'history_months'     => 3,
             'entities_sync'      => 'entities',
+            'metrics_sync'       => true,
             'recent_cron_hour'   => 1,
             'recent_cron_minute' => 0,
         ];

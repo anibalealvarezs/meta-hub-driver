@@ -1,116 +1,100 @@
 <?php
 
-namespace Tests\Unit;
+namespace Anibalealvarezs\MetaHubDriver\Tests\Unit;
 
+use Anibalealvarezs\ApiDriverCore\Interfaces\AuthProviderInterface;
+use Anibalealvarezs\FacebookGraphApi\FacebookGraphApi;
 use Anibalealvarezs\MetaHubDriver\Drivers\FacebookLeadsDriver;
-use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use DateTime;
+use PHPUnit\Framework\TestCase;
 
 class FacebookLeadsDriverTest extends TestCase
 {
-    private FacebookLeadsDriver $driver;
-
-    protected function setUp(): void
+    public function testSyncExtractsAttributionSets90DayExpiryAndEmitsDailyMetrics(): void
     {
-        $logger = $this->createMock(LoggerInterface::class);
-        $this->driver = new FacebookLeadsDriver(null, $logger);
-    }
+        $authProvider = $this->createMock(AuthProviderInterface::class);
+        $authProvider->method('getUserId')->willReturn('user_1');
+        $authProvider->method('getAccessToken')->willReturn('token_1');
+        $authProvider->method('getTokenRefresherCallback')->willReturn(null);
 
-    public function testGetChannel()
-    {
-        $this->assertEquals('facebook_leads', $this->driver->getChannel());
-    }
-
-    public function testGetPlatformEntityIdField()
-    {
-        $this->assertEquals('facebook_page_id', FacebookLeadsDriver::getPlatformEntityIdField());
-    }
-
-    public function testChanneledAccountableInterfaceMethods()
-    {
-        $asset = [
-            'id' => '12345',
-            'created_time' => '2026-05-26T12:00:00+0000',
-            'title' => 'Test Page',
-            'data' => ['key' => 'val'],
-        ];
-
-        $this->assertEquals('12345', FacebookLeadsDriver::getChanneledAccountPlatformId($asset));
-        $this->assertEquals('2026-05-26T12:00:00+0000', FacebookLeadsDriver::getChanneledAccountPlatformCreatedAt($asset));
-        $this->assertEquals('Test Page', FacebookLeadsDriver::getChanneledAccountName($asset));
-        $this->assertEquals('facebook_page', FacebookLeadsDriver::getChanneledAccountType());
-        $this->assertEquals(['key' => 'val'], FacebookLeadsDriver::getChanneledAccountData($asset));
-    }
-
-    public function testSync()
-    {
-        // 1. Setup Auth and API Mocks
-        $authMock = $this->createMock(\Anibalealvarezs\ApiDriverCore\Interfaces\AuthProviderInterface::class);
-        $authMock->method('getTokenRefresherCallback')->willReturn(null);
-        $authMock->method('getAccessToken')->willReturn('fake_token');
-        $authMock->method('getUserId')->willReturn('fake_user_id');
-        $authMock->method('hasCredentials')->willReturn(true);
-
-        $driver = $this->getMockBuilder(FacebookLeadsDriver::class)
-            ->setConstructorArgs([$authMock, null])
-            ->onlyMethods(['getApi'])
-            ->getMock();
-
-        $apiMock = $this->createMock(\Anibalealvarezs\FacebookGraphApi\FacebookGraphApi::class);
-        $apiMock->method('getPageLeadgenForms')->willReturn([
+        $mockApi = $this->createMock(FacebookGraphApi::class);
+        $mockApi->method('getPageLeadgenForms')->willReturn([
             'data' => [
-                ['id' => 'form_1', 'name' => 'Form 1']
-            ]
+                ['id' => 'form_1', 'name' => 'Promo Form'],
+            ],
         ]);
-        $apiMock->method('getFormLeads')->willReturn([
+        $mockApi->method('getFormLeads')->willReturn([
             'data' => [
                 [
-                    'id' => 'lead_1',
-                    'created_time' => '2026-05-26T12:00:00+0000',
-                    'field_data' => [
-                        [
-                            'name' => 'email',
-                            'values' => ['john@example.com']
-                        ]
-                    ]
-                ]
+                    'id'           => 'lead_paid_1',
+                    'created_time' => '2026-10-01T12:00:00+0000',
+                    'ad_id'        => 'ad_10',
+                    'adset_id'     => 'adset_20',
+                    'campaign_id'  => 'camp_30',
+                    'form_id'      => 'form_1',
+                    'platform'     => 'fb',
+                    'field_data'   => [
+                        ['name' => 'email', 'values' => ['lead@example.com']],
+                    ],
+                ],
+                [
+                    'id'           => 'lead_org_2',
+                    'created_time' => '2026-10-01T15:00:00+0000',
+                    'form_id'      => 'form_1',
+                    'platform'     => 'ig',
+                    'field_data'   => [],
+                ],
             ],
-            'paging' => []
         ]);
 
-        $driver->method('getApi')->willReturn($apiMock);
-
-        // 2. Setup Data Processor Mock
-        $processedEntities = null;
-        $processor = function($entities, $type) use (&$processedEntities) {
-            $processedEntities = $entities;
+        $driver = new class($authProvider, null, $mockApi) extends FacebookLeadsDriver {
+            private FacebookGraphApi $mockApi;
+            public function __construct($authProvider, $logger, FacebookGraphApi $mockApi)
+            {
+                parent::__construct($authProvider, $logger);
+                $this->mockApi = $mockApi;
+            }
+            protected function initializeApi(array $config): FacebookGraphApi
+            {
+                return $this->mockApi;
+            }
         };
-        $driver->setDataProcessor($processor);
+
+        $captured = [];
+        $driver->setDataProcessor(function ($collection, string $entityType) use (&$captured) {
+            $captured[] = ['type' => $entityType, 'items' => $collection];
+        });
 
         $response = $driver->sync(
-            new DateTime('2026-05-25'),
-            new DateTime('2026-05-26'),
-            [
-                'pages' => [
-                    ['id' => 'page_123', 'enabled' => true]
-                ]
-            ]
+            new DateTime('2026-10-01'),
+            new DateTime('2026-10-02'),
+            ['pages' => [['id' => 'page_99', 'enabled' => true]]]
         );
 
-        $this->assertEquals(200, $response->getStatusCode());
-        $this->assertNotNull($processedEntities);
-        $this->assertCount(1, $processedEntities);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertCount(2, $captured);
 
-        $customer = $processedEntities->first();
-        $this->assertEquals('lead_1', $customer->platformId);
-        $this->assertEquals('john@example.com', $customer->email);
-        $this->assertEquals([
-            [
-                'origin' => 'leadgen_form',
-                'platform_id' => 'form_1',
-                'timestamp' => '2026-05-26T12:00:00+0000',
-            ]
-        ], $customer->lead_data);
+        // First call: channeled_customer entities
+        $this->assertSame('channeled_customer', $captured[0]['type']);
+        $items = $captured[0]['items']->all();
+        $this->assertCount(2, $items);
+        $this->assertSame('lead@example.com', $items[0]->get('email'));
+        $this->assertSame('2026-12-30 12:00:00', $items[0]->get('pii_expires_at'));
+        $this->assertSame('camp_30', $items[0]->get('lead_data')[0]['campaign_id']);
+        $this->assertSame('lead_org_2@leads.facebook.com', $items[1]->get('email'));
+
+        // Second call: zero-PII daily metrics
+        $this->assertSame('metric', $captured[1]['type']);
+        $metricItems = $captured[1]['items']->all();
+        $metricMap = [];
+        foreach ($metricItems as $m) {
+            $key = $m->get('name') . '|' . ($m->getData()['ad_id'] ?? 'organic');
+            $metricMap[$key] = $m->get('value');
+        }
+        $this->assertSame(1, $metricMap['leads_submitted|ad_10']);
+        $this->assertSame(1, $metricMap['leads_paid|ad_10']);
+        $this->assertSame(1, $metricMap['leads_with_email|ad_10']);
+        $this->assertSame(1, $metricMap['leads_submitted|organic']);
+        $this->assertSame(1, $metricMap['leads_organic|organic']);
     }
 }

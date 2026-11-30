@@ -121,3 +121,18 @@ Facade option. Existing save-triggered historical resync behavior is unchanged.
 | `cost_per_purchase` | `cost_per_purchase` | `cost_per_action_type:omni_purchase` | Acquisition cost per purchase |
 | `leads` | `leads`, `leads_daily` | `actions:lead` | Normalized form / offsite leads count |
 | `cost_per_lead` | `cost_per_lead` | `cost_per_action_type:lead` | Acquisition cost per lead |
+
+---
+
+## Channel: `facebook_leads` (Meta Leads)
+
+- **Driver:** `Anibalealvarezs\MetaHubDriver\Drivers\FacebookLeadsDriver`
+- **Entity Hierarchy:** `Facebook Page` (`channeled_account`, type `facebook_page`) → `Leadgen Form` (dimension `form_id`) → `Lead Submission` (`channeled_customer`, linked to parent `Customer`)
+- **Sync Mode:** Daily polling only (`entities_sync` + `metrics_sync`). No `leadgen` webhooks.
+- **Zero-PII Daily Metrics (`getCanonicalMetricDictionary`):**
+  - `leads_submitted` (`SUM`)
+  - `leads_paid` (`SUM`)
+  - `leads_organic` (`SUM`)
+  - `leads_with_email` (`SUM`)
+- **Dimensions:** `date`, `page_id`, `form_id`, `campaign_id`, `adset_id`, `ad_id`, `platform` (`fb` / `ig`)
+- **PII Retention Contract:** `pii_expires_at` is anchored immutably to `created_time + 90 days`. Daily metrics are permanent and zero-PII.
