@@ -124,17 +124,17 @@
         },
         {
             "name": "anibalealvarezs/facebook-graph-api",
-            "version": "v1.2.2",
+            "version": "v1.2.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/anibalealvarezs/facebook-graph-api.git",
-                "reference": "4c6928fcb787eda5d0328f5cc377d49a9d584143"
+                "reference": "9e222cacdf3b5f2b3592a5761e7cf1534991155c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://satis.anibalalvarez.com/dist/anibalealvarezs/facebook-graph-api/anibalealvarezs-facebook-graph-api-4c6928fcb787eda5d0328f5cc377d49a9d584143-zip-20730c.zip",
-                "reference": "4c6928fcb787eda5d0328f5cc377d49a9d584143",
-                "shasum": "5c90767a0acad97817aaf2c6ba7468f808a0ff84"
+                "url": "https://satis.anibalalvarez.com/dist/anibalealvarezs/facebook-graph-api/anibalealvarezs-facebook-graph-api-9e222cacdf3b5f2b3592a5761e7cf1534991155c-zip-51b3ce.zip",
+                "reference": "9e222cacdf3b5f2b3592a5761e7cf1534991155c",
+                "shasum": "0b4e56dc1913519c247c79ae32d596c993a03343"
             },
             "require": {
                 "anibalealvarezs/api-client-skeleton": "^1.0.0",
@@ -184,9 +184,9 @@
             ],
             "support": {
                 "issues": "https://github.com/anibalealvarezs/facebook-graph-api/issues",
-                "source": "https://github.com/anibalealvarezs/facebook-graph-api/tree/v1.2.2"
+                "source": "https://github.com/anibalealvarezs/facebook-graph-api/tree/v1.2.3"
             },
-            "time": "2026-11-29T20:04:12+00:00"
+            "time": "2026-11-30T15:17:02+00:00"
         },
         {
             "name": "anibalealvarezs/oauth-v1",
