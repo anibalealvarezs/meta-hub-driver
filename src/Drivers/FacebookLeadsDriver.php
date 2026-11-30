@@ -159,12 +159,20 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
 
     public function updateConfiguration(array $newData, array $currentConfig): array
     {
-        $selectedPages = $newData['assets']['pages'] ?? [];
+        $selectedPages = $newData['assets']['pages'] ?? $newData['pages'] ?? [];
         if (!isset($currentConfig['channels']['facebook_leads'])) {
             $currentConfig['channels']['facebook_leads'] = [];
         }
 
         $chanCfg = &$currentConfig['channels']['facebook_leads'];
+        foreach (['enabled', 'type', 'granular_sync', 'cache_history_range', 'cron_time', 'sync_paused_assets'] as $key) {
+            if (array_key_exists($key, $newData)) {
+                $chanCfg[$key] = $key === 'enabled' || $key === 'granular_sync'
+                    ? filter_var($newData[$key], FILTER_VALIDATE_BOOLEAN)
+                    : $newData[$key];
+            }
+        }
+
         $newPagesList = [];
         foreach ($selectedPages as $pData) {
             $newPagesList[] = [
