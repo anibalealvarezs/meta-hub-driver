@@ -434,22 +434,21 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
                     }
 
                     if (!empty($metricRows)) {
-                        $convertedMetrics = UniversalEntityConverter::convert($metricRows, [
+                        $converterConfig = [
                             'channel'    => 'facebook_leads',
-                            'date_field' => 'date',
+                            'date_field' => static fn (array $r) => $r['date'] ?? null,
                             'mapping'    => [
                                 'name'  => 'name',
                                 'value' => 'value',
                             ],
-                        ]);
-
+                        ];
                         if ($resolvedChannelAccount) {
-                            foreach ($convertedMetrics as $metricItem) {
-                                $metricItem->setContext(array_merge($metricItem->getContext(), [
-                                    'channeledAccount' => $resolvedChannelAccount,
-                                ]));
-                            }
+                            $converterConfig['context'] = [
+                                'channeledAccount' => $resolvedChannelAccount,
+                            ];
                         }
+
+                        $convertedMetrics = UniversalEntityConverter::convert($metricRows, $converterConfig);
 
                         ($this->dataProcessor)($convertedMetrics, 'metric');
                     }
