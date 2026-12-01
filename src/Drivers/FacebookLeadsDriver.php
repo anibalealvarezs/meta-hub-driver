@@ -240,6 +240,26 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
 
             $pageId = (string)$page['id'];
 
+            // Ensure the page exists in channeled_accounts for facebook_leads before resolving identityMapper
+            if ($this->dataProcessor) {
+                $accountEntity = UniversalEntityConverter::convert([[
+                    'id'           => $pageId,
+                    'name'         => $page['title'] ?? $page['name'] ?? $pageId,
+                    'created_time' => $page['created_time'] ?? null,
+                    'data'         => $page['data'] ?? $page,
+                ]], [
+                    'channel'           => 'facebook_leads',
+                    'platform_id_field' => 'id',
+                    'date_field'        => 'created_time',
+                    'mapping'           => [
+                        'name' => 'name',
+                        'type' => static fn () => 'facebook_page',
+                        'data' => 'data',
+                    ],
+                ]);
+                ($this->dataProcessor)($accountEntity, 'channeled_account');
+            }
+
             // Resolve page identity/channel_account via identityMapper (returns platform_id => entity map)
             $resolvedChannelAccount = null;
             if ($identityMapper) {
