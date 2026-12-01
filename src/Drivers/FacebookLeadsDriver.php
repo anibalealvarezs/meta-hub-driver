@@ -500,7 +500,6 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
         return [
             'history_months'     => 3,
             'entities_sync'      => 'entities',
-            'metrics_sync'       => true,
             'recent_cron_hour'   => 1,
             'recent_cron_minute' => 0,
         ];
