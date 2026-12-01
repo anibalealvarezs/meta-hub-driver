@@ -418,10 +418,13 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
 
                 // Emit permanent zero-PII daily metrics via UniversalMetricConverter (sets metricConfigKey for MetricRequests::persist)
                 if (!empty($dailyMetrics) && $this->dataProcessor) {
-                    $context = ['page_id' => $pageId];
-                    if ($resolvedChannelAccount) {
-                        $context['channeledAccount'] = $resolvedChannelAccount;
-                    }
+                    $channeledAccountId = is_object($resolvedChannelAccount) && method_exists($resolvedChannelAccount, 'getId')
+                        ? $resolvedChannelAccount->getId()
+                        : null;
+                    $context = UniversalMetricConverter::getUniversalContext([
+                        'channeledAccount'   => $resolvedChannelAccount,
+                        'channeledAccountId' => $channeledAccountId,
+                    ]);
 
                     $convertedMetrics = UniversalMetricConverter::convert(array_values($dailyMetrics), [
                         'channel'              => 'facebook_leads',
