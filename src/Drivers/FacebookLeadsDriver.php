@@ -236,6 +236,9 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
             $dailyMetrics = [];
 
             try {
+                // Ensure the SDK resolves the Page Access Token for this page
+                $api->setPageId($pageId);
+
                 // 1. Fetch leadgen forms for page (with cursor loop guard)
                 $formsAfter = null;
                 do {
