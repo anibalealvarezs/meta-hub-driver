@@ -14,6 +14,7 @@ use Anibalealvarezs\MetaHubDriver\Enums\MetaEntityType;
 use Anibalealvarezs\FacebookGraphApi\FacebookGraphApi;
 use Anibalealvarezs\ApiDriverCore\Helpers\FieldsNormalizerHelper;
 use Anibalealvarezs\ApiDriverCore\Conversions\UniversalEntityConverter;
+use Anibalealvarezs\ApiDriverCore\Conversions\UniversalMetricConverter;
 use Anibalealvarezs\ApiSkeleton\Classes\Exceptions\PermanentAuthenticationException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -242,7 +243,7 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
             // Resolve page identity/channel_account via identityMapper
             $resolvedChannelAccount = null;
             if ($identityMapper) {
-                $resolvedChannelAccount = $identityMapper($pageId, ['type' => 'facebook_page']);
+                $resolvedChannelAccount = $identityMapper('channeled_accounts', ['platform_id' => $pageId]);
             }
 
             $dailyMetrics = [];
@@ -412,45 +413,36 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
                     $formsAfter = $nextFormsAfter;
                 } while (!$shouldContinue || $shouldContinue());
 
-                // Emit permanent zero-PII daily metrics
-                if (!empty($dailyMetrics)) {
-                    $metricRows = [];
-                    foreach ($dailyMetrics as $row) {
-                        foreach (['leads_submitted', 'leads_paid', 'leads_organic', 'leads_with_email'] as $metricName) {
-                            if ($row[$metricName] > 0) {
-                                $metricRows[] = [
-                                    'name'        => $metricName,
-                                    'value'       => $row[$metricName],
-                                    'date'        => $row['date'],
-                                    'page_id'     => $row['page_id'],
-                                    'form_id'     => $row['form_id'],
-                                    'campaign_id' => $row['campaign_id'],
-                                    'adset_id'    => $row['adset_id'],
-                                    'ad_id'       => $row['ad_id'],
-                                    'platform'    => $row['platform'],
-                                ];
-                            }
-                        }
+                // Emit permanent zero-PII daily metrics via UniversalMetricConverter (sets metricConfigKey for MetricRequests::persist)
+                if (!empty($dailyMetrics) && $this->dataProcessor) {
+                    $context = ['page_id' => $pageId];
+                    if ($resolvedChannelAccount) {
+                        $context['channeledAccount'] = $resolvedChannelAccount;
                     }
 
-                    if (!empty($metricRows)) {
-                        $converterConfig = [
-                            'channel'    => 'facebook_leads',
-                            'date_field' => static fn (array $r) => $r['date'] ?? null,
-                            'mapping'    => [
-                                'name'  => 'name',
-                                'value' => 'value',
-                            ],
-                        ];
-                        if ($resolvedChannelAccount) {
-                            $converterConfig['context'] = [
-                                'channeledAccount' => $resolvedChannelAccount,
-                            ];
-                        }
+                    $convertedMetrics = UniversalMetricConverter::convert(array_values($dailyMetrics), [
+                        'channel'              => 'facebook_leads',
+                        'period'               => 'daily',
+                        'fallback_platform_id' => $pageId,
+                        'date_field'           => 'date',
+                        'metrics'              => [
+                            'leads_submitted'  => 'leads_submitted',
+                            'leads_paid'       => 'leads_paid',
+                            'leads_organic'    => 'leads_organic',
+                            'leads_with_email' => 'leads_with_email',
+                        ],
+                        'dimensions'           => [
+                            'form_id'     => 'form_id',
+                            'campaign_id' => 'campaign_id',
+                            'adset_id'    => 'adset_id',
+                            'ad_id'       => 'ad_id',
+                            'platform'    => 'platform',
+                        ],
+                        'context'              => $context,
+                    ], $this->logger);
 
-                        $convertedMetrics = UniversalEntityConverter::convert($metricRows, $converterConfig);
-
-                        ($this->dataProcessor)($convertedMetrics, 'metric');
+                    if (!$convertedMetrics->isEmpty()) {
+                        ($this->dataProcessor)($convertedMetrics, $this->logger);
                     }
                 }
             } catch (Exception $e) {
