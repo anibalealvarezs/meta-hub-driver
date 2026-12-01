@@ -447,6 +447,44 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
                         'channeledAccountId' => $channeledAccountId,
                     ]);
 
+                    // 4a. Base daily totals (dimension_set_id IS NULL) for summary KPIs and daily chart
+                    $baseDailyTotals = [];
+                    foreach ($dailyMetrics as $row) {
+                        $d = $row['date'];
+                        if (!isset($baseDailyTotals[$d])) {
+                            $baseDailyTotals[$d] = [
+                                'date'             => $d,
+                                'leads_submitted'  => 0,
+                                'leads_paid'       => 0,
+                                'leads_organic'    => 0,
+                                'leads_with_email' => 0,
+                            ];
+                        }
+                        $baseDailyTotals[$d]['leads_submitted']  += $row['leads_submitted'];
+                        $baseDailyTotals[$d]['leads_paid']       += $row['leads_paid'];
+                        $baseDailyTotals[$d]['leads_organic']    += $row['leads_organic'];
+                        $baseDailyTotals[$d]['leads_with_email'] += $row['leads_with_email'];
+                    }
+
+                    $convertedBaseMetrics = UniversalMetricConverter::convert(array_values($baseDailyTotals), [
+                        'channel'              => 'facebook_leads',
+                        'period'               => 'daily',
+                        'fallback_platform_id' => $pageId,
+                        'date_field'           => 'date',
+                        'metrics'              => [
+                            'leads_submitted'  => 'leads_submitted',
+                            'leads_paid'       => 'leads_paid',
+                            'leads_organic'    => 'leads_organic',
+                            'leads_with_email' => 'leads_with_email',
+                        ],
+                        'context'              => $context,
+                    ], $this->logger);
+
+                    if (!$convertedBaseMetrics->isEmpty()) {
+                        ($this->dataProcessor)($convertedBaseMetrics, $this->logger);
+                    }
+
+                    // 4b. Dimensioned breakdown rows (form_id, campaign_id, adset_id, ad_id, platform) for table tabs
                     $convertedMetrics = UniversalMetricConverter::convert(array_values($dailyMetrics), [
                         'channel'              => 'facebook_leads',
                         'period'               => 'daily',
