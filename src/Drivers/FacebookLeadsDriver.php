@@ -207,7 +207,16 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
         }
 
         $api = $this->getApi($config);
-        $pagesToProcess = array_filter($config['pages'] ?? [], fn($p) => !isset($p['enabled']) || $p['enabled']);
+        $targetAccountId = !empty($config['account_id']) ? (string)$config['account_id'] : null;
+        $pagesToProcess = array_filter($config['pages'] ?? [], function ($p) use ($targetAccountId) {
+            if (isset($p['enabled']) && !$p['enabled']) {
+                return false;
+            }
+            if ($targetAccountId !== null && (string)($p['id'] ?? '') !== $targetAccountId) {
+                return false;
+            }
+            return true;
+        });
 
         if (empty($pagesToProcess)) {
             return new Response(json_encode(['message' => 'No pages to process']), 200, ['Content-Type' => 'application/json']);
@@ -215,9 +224,12 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
 
         $totalLeadsProcessed = 0;
         $leadFields = 'id,created_time,ad_id,adset_id,campaign_id,form_id,platform,field_data';
+        $isEntitiesSync = ($config['entity'] ?? 'entities') === 'entities';
+        $windowStartTs = $isEntitiesSync ? (new DateTime('-90 days'))->getTimestamp() : ($startDate->getTimestamp() - 1);
+        $windowEndTs = $isEntitiesSync ? (new DateTime('now'))->getTimestamp() + 60 : ($endDate->getTimestamp() + 86400);
         $filtering = [
-            ['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $startDate->getTimestamp() - 1],
-            ['field' => 'time_created', 'operator' => 'LESS_THAN', 'value' => $endDate->getTimestamp() + 86400],
+            ['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $windowStartTs],
+            ['field' => 'time_created', 'operator' => 'LESS_THAN', 'value' => $windowEndTs],
         ];
 
         foreach ($pagesToProcess as $page) {
@@ -236,8 +248,10 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
             $dailyMetrics = [];
 
             try {
-                // Ensure the SDK resolves the Page Access Token for this page
+                // Ensure the SDK resolves and activates the Page Access Token for this page
                 $api->setPageId($pageId);
+                $api->setPageAccesstoken($page['access_token'] ?? $config['access_token'] ?? null);
+                $api->setSampleBasedToken(\Anibalealvarezs\FacebookGraphApi\Enums\TokenSample::PAGE);
 
                 // 1. Fetch leadgen forms for page (with cursor loop guard)
                 $formsAfter = null;
