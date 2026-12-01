@@ -240,10 +240,13 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
 
             $pageId = (string)$page['id'];
 
-            // Resolve page identity/channel_account via identityMapper
+            // Resolve page identity/channel_account via identityMapper (returns platform_id => entity map)
             $resolvedChannelAccount = null;
             if ($identityMapper) {
-                $resolvedChannelAccount = $identityMapper('channeled_accounts', ['platform_id' => $pageId]);
+                $caMap = $identityMapper('channeled_accounts', ['platform_id' => $pageId]);
+                $resolvedChannelAccount = is_array($caMap)
+                    ? ($caMap[$pageId] ?? (reset($caMap) ?: null))
+                    : $caMap;
             }
 
             $dailyMetrics = [];
