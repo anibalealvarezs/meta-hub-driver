@@ -93,6 +93,17 @@ class FacebookAuthController
             $scopes[] = PagePermission::BUSINESS_MANAGEMENT->value;
         }
 
+        // Leads Scopes (Only if the channel is globally enabled)
+        $isLeadsEnabled = ($allConfigs['facebook_leads']['enabled'] ?? false) || ($allConfigs['facebook_leads_enabled'] ?? false);
+        if ($isLeadsEnabled) {
+            $scopes[] = UserPermission::LEADS_RETRIEVAL->value;
+            $scopes[] = 'pages_manage_ads';
+            $scopes[] = PagePermission::PAGES_SHOW_LIST->value;
+            $scopes[] = PagePermission::PAGES_READ_ENGAGEMENT->value;
+            $scopes[] = UserPermission::ADS_READ->value;
+            $scopes[] = PagePermission::BUSINESS_MANAGEMENT->value;
+        }
+
         $url = "https://www.facebook.com/v25.0/dialog/oauth?" . http_build_query([
             'client_id' => $this->clientId,
             'redirect_uri' => $this->redirectUri,

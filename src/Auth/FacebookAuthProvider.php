@@ -84,6 +84,16 @@ class FacebookAuthProvider extends BaseAuthProvider implements OAuthProviderInte
             $scopes[] = PagePermission::BUSINESS_MANAGEMENT->value;
         }
 
+        // Leads Scopes
+        if ($config['leads_enabled'] ?? false) {
+            $scopes[] = UserPermission::LEADS_RETRIEVAL->value;
+            $scopes[] = 'pages_manage_ads';
+            $scopes[] = PagePermission::PAGES_SHOW_LIST->value;
+            $scopes[] = PagePermission::PAGES_READ_ENGAGEMENT->value;
+            $scopes[] = UserPermission::ADS_READ->value;
+            $scopes[] = PagePermission::BUSINESS_MANAGEMENT->value;
+        }
+
         $state = $config['state'] ?? bin2hex(random_bytes(16));
 
         return "https://www.facebook.com/v25.0/dialog/oauth?" . http_build_query([
