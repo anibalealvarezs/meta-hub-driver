@@ -257,7 +257,7 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
                         'data' => 'data',
                     ],
                 ]);
-                ($this->dataProcessor)($accountEntity, 'channeled_account');
+                ($this->dataProcessor)($accountEntity, 'account');
             }
 
             // Resolve page identity/channel_account via identityMapper (returns platform_id => entity map)
