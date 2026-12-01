@@ -252,9 +252,10 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
                     'platform_id_field' => 'id',
                     'date_field'        => 'created_time',
                     'mapping'           => [
-                        'name' => 'name',
-                        'type' => static fn () => 'facebook_page',
-                        'data' => 'data',
+                        'name'       => 'name',
+                        'account_id' => 'id',
+                        'type'       => static fn () => 'facebook_page',
+                        'data'       => 'data',
                     ],
                 ]);
                 ($this->dataProcessor)($accountEntity, 'account');
