@@ -2047,9 +2047,9 @@
         public function getLiveWindowIdentityDimensions(): array
         {
             return [
-                'channeledcampaign' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
-                'campaign_name' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
-                'campaign' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'provider_id' => 'campaign_id'],
+                'channeledcampaign' => ['type' => 'campaign', 'stored_id' => 'channeledCampaign_id', 'stored_ids' => ['channeledCampaign_id', 'campaign_id'], 'provider_id' => 'campaign_id'],
+                'campaign_name' => ['type' => 'campaign', 'stored_id' => 'campaign_id', 'stored_ids' => ['campaign_id', 'channeledCampaign_id'], 'provider_id' => 'campaign_id'],
+                'campaign' => ['type' => 'campaign', 'stored_id' => 'campaign_id', 'stored_ids' => ['campaign_id', 'channeledCampaign_id'], 'provider_id' => 'campaign_id'],
                 'adgroup' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
                 'adset_name' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
                 'ad_group_name' => ['type' => 'ad_group', 'stored_id' => 'adGroup_id', 'provider_id' => 'adset_id'],
