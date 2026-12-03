@@ -1158,6 +1158,33 @@
                     }
                     $retryCount++;
                     if ($retryCount >= $maxRetries || $this->isFatal($e)) {
+                        if (!$this->isFatal($e) && $this->isHeavyTimeframeError($e) && $startDate < $endDate) {
+                            $days = $this->splitDateRangeToDays($startDate, $endDate);
+                            if (count($days) > 1) {
+                                $this->logger?->warning(
+                                    "fetchInsights heavy timeframe error for {$accountId} level '{$level}' ({$startDate} to {$endDate}). "
+                                    . "Falling back to " . count($days) . " daily requests."
+                                );
+                                $mergedData = [];
+                                foreach ($days as $day) {
+                                    $dayRes = $this->fetchInsights(
+                                        $api,
+                                        $accountId,
+                                        $day,
+                                        $day,
+                                        $config,
+                                        $level,
+                                        $shouldContinue,
+                                        $breakdownsOverride
+                                    );
+                                    if (!empty($dayRes['data']) && is_array($dayRes['data'])) {
+                                        array_push($mergedData, ...$dayRes['data']);
+                                    }
+                                }
+                                return ['data' => $mergedData];
+                            }
+                        }
+
                         $this->logger?->error("fetchInsights FATAL or max retries exceeded for {$accountId}: " . $e->getMessage());
                         throw $e;
                     }
@@ -1216,6 +1243,43 @@
             }
 
             return (stripos($msg, '(#100)') !== false || stripos($msg, 'valid insights metric') !== false || stripos($msg, 'permissions') !== false);
+        }
+
+        protected function isHeavyTimeframeError(Exception $e): bool
+        {
+            $msg = $e->getMessage();
+
+            return stripos($msg, 'An unknown error occurred') !== false
+                || stripos($msg, 'An unknown error has occurred') !== false
+                || stripos($msg, 'reduce the amount of data') !== false;
+        }
+
+        /**
+         * Split an inclusive YYYY-MM-DD range into individual YYYY-MM-DD dates.
+         *
+         * @return string[]
+         */
+        protected function splitDateRangeToDays(string $startDate, string $endDate): array
+        {
+            try {
+                $start = new \DateTimeImmutable($startDate);
+                $end = new \DateTimeImmutable($endDate);
+            } catch (\Throwable) {
+                return [$startDate];
+            }
+
+            if ($start >= $end) {
+                return [$startDate];
+            }
+
+            $days = [];
+            $cursor = $start;
+            while ($cursor <= $end) {
+                $days[] = $cursor->format('Y-m-d');
+                $cursor = $cursor->modify('+1 day');
+            }
+
+            return $days;
         }
 
         private function filterInsightRows(array $rows, string $level, array $config): array
