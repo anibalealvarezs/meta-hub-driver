@@ -48,9 +48,12 @@
     use Anibalealvarezs\MetaHubDriver\Enums\MetaFeature;
     use Anibalealvarezs\MetaHubDriver\Enums\MetaEntityType;
     use Anibalealvarezs\MetaHubDriver\Enums\MetaSyncScope;
+    use Anibalealvarezs\ApiDriverCore\Enums\FunnelRole;
+    use Anibalealvarezs\ApiDriverCore\Enums\FunnelStage;
+    use Anibalealvarezs\ApiDriverCore\Interfaces\FunnelCapabilityProviderInterface;
     use Doctrine\Common\Collections\ArrayCollection;
 
-    class FacebookOrganicDriver implements SyncDriverInterface, PageableInterface, ChanneledAccountableInterface, MetricProfileProviderInterface, AggregationProfileProviderInterface, CanonicalMetricDictionaryProviderInterface
+    class FacebookOrganicDriver implements SyncDriverInterface, PageableInterface, ChanneledAccountableInterface, MetricProfileProviderInterface, AggregationProfileProviderInterface, CanonicalMetricDictionaryProviderInterface, FunnelCapabilityProviderInterface
     {
         use HasHierarchicalValidationTrait;
         use SyncDriverTrait, MetaSyncDriverTrait {
@@ -205,6 +208,40 @@
                 'profile_visits'                 => ['profile_visits', 'profile_visits_daily'],
                 'reposts'                        => ['reposts', 'reposts_daily'],
                 'follows'                        => ['follows', 'follows_daily'],
+            ];
+        }
+
+        public static function getFunnelRoles(): array
+        {
+            return [FunnelRole::ORGANIC_SOCIAL];
+        }
+
+        public static function getFunnelStageSignals(): array
+        {
+            return [
+                FunnelStage::TOFU->value => [
+                    'metrics' => ['reach', 'views', 'video_views'],
+                ],
+                FunnelStage::MOFU->value => [
+                    'metrics' => ['total_interactions', 'website_clicks', 'profile_links_taps', 'post_clicks'],
+                ],
+                FunnelStage::RETENTION->value => [
+                    'metrics' => ['follows', 'follows_and_unfollows', 'accounts_engaged', 'saves', 'shares'],
+                ],
+            ];
+        }
+
+        public static function supportsObjectiveSplitting(): bool
+        {
+            return false;
+        }
+
+        public static function getIdentityBridgeCapabilities(): array
+        {
+            return [
+                'participates_in_journeys' => false,
+                'identity_keys' => [],
+                'role' => 'none',
             ];
         }
 

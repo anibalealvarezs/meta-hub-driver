@@ -3,10 +3,13 @@
 namespace Anibalealvarezs\MetaHubDriver\Drivers;
 
 use Anibalealvarezs\ApiDriverCore\Enums\AssetCategory;
+use Anibalealvarezs\ApiDriverCore\Enums\FunnelRole;
+use Anibalealvarezs\ApiDriverCore\Enums\FunnelStage;
 use Anibalealvarezs\ApiDriverCore\Enums\InstanceTier;
 use Anibalealvarezs\ApiDriverCore\Interfaces\AuthProviderInterface;
 use Anibalealvarezs\ApiDriverCore\Interfaces\CanonicalMetricDictionaryProviderInterface;
 use Anibalealvarezs\ApiDriverCore\Interfaces\ChanneledAccountableInterface;
+use Anibalealvarezs\ApiDriverCore\Interfaces\FunnelCapabilityProviderInterface;
 use Anibalealvarezs\ApiDriverCore\Interfaces\SyncDriverInterface;
 use Anibalealvarezs\ApiDriverCore\Traits\SyncDriverTrait;
 use Anibalealvarezs\MetaHubDriver\Traits\MetaSyncDriverTrait;
@@ -21,7 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 use DateTime;
 use Exception;
 
-class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableInterface, CanonicalMetricDictionaryProviderInterface
+class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableInterface, CanonicalMetricDictionaryProviderInterface, FunnelCapabilityProviderInterface
 {
     use SyncDriverTrait, MetaSyncDriverTrait {
         MetaSyncDriverTrait::storeCredentials insteadof SyncDriverTrait;
@@ -53,6 +56,40 @@ class FacebookLeadsDriver implements SyncDriverInterface, ChanneledAccountableIn
             'leads_paid'       => 'leads_paid',
             'leads_organic'    => 'leads_organic',
             'leads_with_email' => 'leads_with_email',
+        ];
+    }
+
+    public static function getFunnelRoles(): array
+    {
+        return [FunnelRole::LEAD_CAPTURE];
+    }
+
+    public static function getFunnelStageSignals(): array
+    {
+        return [
+            FunnelStage::MOFU->value => [
+                'metrics' => ['leads_organic'],
+                'attribution_type' => 'source_of_truth',
+            ],
+            FunnelStage::BOFU->value => [
+                'metrics' => ['leads_submitted', 'leads_paid', 'leads_with_email'],
+                'primary_metric' => 'leads_submitted',
+                'attribution_type' => 'source_of_truth',
+            ],
+        ];
+    }
+
+    public static function supportsObjectiveSplitting(): bool
+    {
+        return false;
+    }
+
+    public static function getIdentityBridgeCapabilities(): array
+    {
+        return [
+            'participates_in_journeys' => true,
+            'identity_keys' => ['email_hash', 'ad_id', 'campaign_id', 'form_id'],
+            'role' => 'conversion',
         ];
     }
 

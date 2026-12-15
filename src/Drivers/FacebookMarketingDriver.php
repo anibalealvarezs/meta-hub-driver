@@ -40,9 +40,13 @@
     use Anibalealvarezs\ApiDriverCore\Helpers\FieldsNormalizerHelper;
     use Anibalealvarezs\MetaHubDriver\Services\FacebookEntitySync;
 
+    use Anibalealvarezs\ApiDriverCore\Enums\CanonicalCampaignObjective;
+    use Anibalealvarezs\ApiDriverCore\Enums\FunnelRole;
+    use Anibalealvarezs\ApiDriverCore\Enums\FunnelStage;
+    use Anibalealvarezs\ApiDriverCore\Interfaces\FunnelCapabilityProviderInterface;
     use Anibalealvarezs\ApiDriverCore\Interfaces\LiveWindowProviderInterface;
 
-    class FacebookMarketingDriver implements SyncDriverInterface, ChanneledAccountableInterface, MetricProfileProviderInterface, AggregationProfileProviderInterface, CanonicalMetricDictionaryProviderInterface, LiveWindowProviderInterface
+    class FacebookMarketingDriver implements SyncDriverInterface, ChanneledAccountableInterface, MetricProfileProviderInterface, AggregationProfileProviderInterface, CanonicalMetricDictionaryProviderInterface, LiveWindowProviderInterface, FunnelCapabilityProviderInterface
     {
         use HasHierarchicalValidationTrait;
         use SyncDriverTrait, MetaSyncDriverTrait {
@@ -200,7 +204,63 @@
                 'cost_per_purchase'   => ['cost_per_purchase'],
                 'leads'               => ['leads', 'leads_daily'],
                 'cost_per_lead'       => ['cost_per_lead'],
+                'landing_page_views'  => ['landing_page_views', 'landing_page_views_daily'],
+                'video_views'         => ['video_views', 'video_views_daily'],
                 'actions'             => ['actions', 'actions_daily'],
+            ];
+        }
+
+        public static function getFunnelRoles(): array
+        {
+            return [FunnelRole::PAID_MEDIA];
+        }
+
+        public static function getFunnelStageSignals(): array
+        {
+            return [
+                FunnelStage::TOFU->value => [
+                    'metrics' => ['impressions', 'reach', 'video_views'],
+                    'spend_metric' => 'spend',
+                ],
+                FunnelStage::MOFU->value => [
+                    'metrics' => ['inline_link_clicks', 'clicks', 'landing_page_views'],
+                    'spend_metric' => 'spend',
+                ],
+                FunnelStage::BOFU->value => [
+                    'metrics' => ['conversions', 'purchases', 'leads'],
+                    'value_metrics' => ['purchase_value'],
+                    'spend_metric' => 'spend',
+                    'attribution_type' => 'platform_attributed',
+                ],
+            ];
+        }
+
+        public static function supportsObjectiveSplitting(): bool
+        {
+            return true;
+        }
+
+        public static function mapCampaignObjectiveToCanonical(?string $platformObjective): CanonicalCampaignObjective
+        {
+            $normalized = strtoupper(trim((string) $platformObjective));
+
+            return match ($normalized) {
+                'OUTCOME_AWARENESS', 'BRAND_AWARENESS', 'REACH' => CanonicalCampaignObjective::AWARENESS,
+                'OUTCOME_TRAFFIC', 'LINK_CLICKS' => CanonicalCampaignObjective::TRAFFIC,
+                'OUTCOME_ENGAGEMENT', 'POST_ENGAGEMENT', 'PAGE_LIKES', 'EVENT_RESPONSES', 'VIDEO_VIEWS', 'MESSAGES' => CanonicalCampaignObjective::ENGAGEMENT,
+                'OUTCOME_LEADS', 'LEAD_GENERATION' => CanonicalCampaignObjective::LEADS,
+                'OUTCOME_SALES', 'CONVERSIONS', 'PRODUCT_CATALOG_SALES', 'STORE_VISITS' => CanonicalCampaignObjective::SALES,
+                'OUTCOME_APP_PROMOTION', 'APP_INSTALLS' => CanonicalCampaignObjective::APP_PROMOTION,
+                default => CanonicalCampaignObjective::OTHER,
+            };
+        }
+
+        public static function getIdentityBridgeCapabilities(): array
+        {
+            return [
+                'participates_in_journeys' => true,
+                'identity_keys' => ['utm_campaign', 'utm_content', 'utm_source', 'fbclid'],
+                'role' => 'touchpoint',
             ];
         }
 
